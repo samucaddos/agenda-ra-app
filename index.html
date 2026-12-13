@@ -34,6 +34,27 @@
     #dica .acoes { display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px; }
     #dica button { font: inherit; border-radius: 10px; padding: 9px 14px; border: 1px solid #D8E1EC; background: #fff; color: var(--texto); }
     #dica button.principal { background: var(--marinho); color: #fff; border-color: var(--marinho); font-weight: 700; }
+    /* ===== Lembretes das reuniões ===== */
+    #sino { display: none; position: fixed; left: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 3; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff; background: var(--marinho); color: #fff; font-size: 22px; line-height: 1; box-shadow: 0 4px 14px rgba(0,0,0,.3); cursor: pointer; }
+    #sino.ativo { display: block; }
+    #sino.ligado::after { content: ""; position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 50%; background: #2EAD5B; border: 2px solid #fff; }
+    #painel { display: none; position: fixed; inset: 0; z-index: 5; background: rgba(0,0,0,.45); align-items: flex-end; justify-content: center; }
+    #painel.ativo { display: flex; }
+    #painel .caixa { background: #fff; color: var(--texto); width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); font-size: 17px; line-height: 1.45; }
+    #painel h2 { margin: 0 0 4px; color: var(--marinho); font-size: 21px; }
+    #painel h3 { margin: 16px 0 6px; font-size: 16px; color: var(--marinho); }
+    #painel .situacao { margin: 6px 0 4px; padding: 10px 12px; border-radius: 10px; background: #EEF3F8; font-size: 15px; }
+    #painel .situacao.ok { background: #E6F5EC; }
+    #painel .situacao.erro { background: #FDECEC; }
+    #painel label { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+    #painel input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--marinho); flex: none; }
+    #painel select { font: inherit; width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #C9D4E1; background: #fff; color: var(--texto); }
+    #painel .acoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    #painel .acoes button { font: inherit; flex: 1 1 140px; padding: 13px 12px; border-radius: 12px; border: 1px solid #C9D4E1; background: #fff; color: var(--texto); }
+    #painel .acoes button.principal { background: var(--marinho); border-color: var(--marinho); color: #fff; font-weight: 700; }
+    #painel .acoes button[hidden] { display: none; }
+    #painel .nota { font-size: 14px; color: #4A5B6C; margin: 12px 0 0; }
+    #painel button:disabled { opacity: .6; }
   </style>
 </head>
 <body>
@@ -58,6 +79,38 @@
     </div>
   </div>
 
+  <button id="sino" type="button" aria-label="Lembretes das reuniões" title="Lembretes das reuniões">&#128276;</button>
+
+  <div id="painel" role="dialog" aria-modal="true" aria-labelledby="painelTitulo">
+    <div class="caixa">
+      <h2 id="painelTitulo">Lembretes das reuniões</h2>
+      <div id="lemSituacao" class="situacao" aria-live="polite"></div>
+
+      <h3>Quais reuniões</h3>
+      <label for="lemCidade" style="display:block;padding:0 0 6px">Reuniões locais (RMA, Piedade, AGO) de:</label>
+      <select id="lemCidade"><option value="">Todas as cidades</option></select>
+      <div id="lemTipos"></div>
+
+      <h3>Quando avisar</h3>
+      <label><input type="checkbox" id="lemVespera" checked> Na véspera, às <span id="lemHoraVesp">19:00</span> (resumo do dia seguinte)</label>
+      <label for="lemAntes" style="display:block;padding:6px 0">No dia, antes da reunião:</label>
+      <select id="lemAntes">
+        <option value="0">Não avisar no dia</option>
+        <option value="30">30 minutos antes</option>
+        <option value="60" selected>1 hora antes</option>
+        <option value="120">2 horas antes</option>
+      </select>
+
+      <div class="acoes">
+        <button type="button" id="lemSalvar" class="principal">Ativar lembretes</button>
+        <button type="button" id="lemTestar" hidden>Enviar um teste</button>
+        <button type="button" id="lemDesligar" hidden>Desligar</button>
+        <button type="button" id="lemFechar">Fechar</button>
+      </div>
+      <p class="nota">O aviso usa o som e o estilo de notificação do seu celular. Para mudar o som, abra as Configurações do celular &gt; Notificações &gt; Agenda RA.</p>
+    </div>
+  </div>
+
   <script>
   (function () {
     // Endereço público da agenda (Google Apps Script). É o mesmo que o app Android abre.
@@ -67,6 +120,7 @@
     // e avisa a agenda que ela está aberta dentro do aplicativo (pwa=1).
     var qs = new URLSearchParams(location.search);
     qs.delete('origem');
+    qs.delete('demo_lembretes');
     qs.set('pwa', '1');
     var destino = AGENDA + '?' + qs.toString();
 
@@ -136,12 +190,190 @@
       setTimeout(function () {
         if (ehSafari) {
           abrirDica('<strong>Instale a Agenda RA no iPhone:</strong> toque em <strong>Compartilhar</strong> ' +
-            '(o quadrado com a seta para cima) e depois em <strong>Adicionar à Tela de Início</strong>.', false);
+            '(o quadrado com a seta para cima) e depois em <strong>Adicionar à Tela de Início</strong>. Instalado, o app também pode avisar das reuniões.', false);
         } else {
           abrirDica('<strong>Para instalar no iPhone</strong>, abra este endereço no <strong>Safari</strong> ' +
             'e use Compartilhar &gt; <strong>Adicionar à Tela de Início</strong>.', false);
         }
       }, 4000);
+    }
+
+    // ===== Lembretes das reuniões (notificação do próprio celular) =====
+    var TIPOS_LEM = [
+      ['regional', 'Regionais (RRM, RRA, RA/CCR)'], ['nacional', 'Nacionais e Brás'], ['rma', 'RMA (Ministério e Administração)'],
+      ['piedade', 'Obra da Piedade'], ['gt', 'Grupos de Trabalho (GTs)'], ['jovens', 'Mocidade (RMO)'], ['outras', 'Outras (AGO, CAE, voluntários)']
+    ];
+    var sino = document.getElementById('sino');
+    var painel = document.getElementById('painel');
+    var lemSituacao = document.getElementById('lemSituacao');
+    var btnSalvar = document.getElementById('lemSalvar');
+    var btnTestar = document.getElementById('lemTestar');
+    var btnDesligar = document.getElementById('lemDesligar');
+    var suportaPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    var infoLem = null;
+    var cfgLem = { ativo: false, prefs: null, id: '', sinc: 0, chave: '' };
+    try { cfgLem = Object.assign(cfgLem, JSON.parse(localStorage.getItem('lembretesCfg') || '{}')); } catch (e) {}
+
+    TIPOS_LEM.forEach(function (t) {
+      var l = document.createElement('label');
+      l.innerHTML = '<input type="checkbox" value="' + t[0] + '" checked> ' + t[1];
+      document.getElementById('lemTipos').appendChild(l);
+    });
+
+    function jsonDe(params) {
+      return fetch(AGENDA + '?' + params, { cache: 'no-store' }).then(function (r) { return r.json(); });
+    }
+    function chaveBytes(b64) {
+      var s = b64.replace(/-/g, '+').replace(/_/g, '/');
+      while (s.length % 4) s += '=';
+      var bin = atob(s), out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    function guardarCfg() {
+      try { localStorage.setItem('lembretesCfg', JSON.stringify(cfgLem)); } catch (e) {}
+      // cópia para o service worker (ele não lê o localStorage)
+      if ('caches' in window) caches.open('lembretes-estado').then(function (c) {
+        return c.put('./_cfg', new Response(JSON.stringify(cfgLem), { headers: { 'Content-Type': 'application/json' } }));
+      }).catch(function () {});
+    }
+    function prefsDoPainel() {
+      var tipos = [];
+      document.querySelectorAll('#lemTipos input:checked').forEach(function (c) { tipos.push(c.value); });
+      return { cid: document.getElementById('lemCidade').value, tipos: tipos, vesp: document.getElementById('lemVespera').checked, antes: Number(document.getElementById('lemAntes').value) };
+    }
+    function preencherPainel() {
+      var p = cfgLem.prefs;
+      if (p) {
+        document.getElementById('lemCidade').value = p.cid || '';
+        document.querySelectorAll('#lemTipos input').forEach(function (c) { c.checked = p.tipos.indexOf(c.value) >= 0; });
+        document.getElementById('lemVespera').checked = p.vesp !== false;
+        document.getElementById('lemAntes').value = String(p.antes);
+      }
+      var permissao = ('Notification' in window) ? Notification.permission : 'default';
+      var ligado = cfgLem.ativo && permissao === 'granted';
+      btnSalvar.textContent = ligado ? 'Salvar escolhas' : 'Ativar lembretes';
+      btnTestar.hidden = !ligado;
+      btnDesligar.hidden = !ligado;
+      sino.classList.toggle('ligado', ligado);
+      if (permissao === 'denied') {
+        situacao('As notificações deste app estão bloqueadas no celular. Abra as Configurações do celular &gt; Notificações (ou Apps) &gt; Agenda RA e permita. Depois volte aqui.', 'erro');
+      } else if (ligado) {
+        situacao('<strong>Lembretes ligados neste celular.</strong> Você pode mudar as escolhas abaixo.', 'ok');
+      } else {
+        situacao('Escolha as reuniões e quando quer ser avisado. Depois toque em <strong>Ativar lembretes</strong> e permita as notificações.', '');
+      }
+    }
+    function situacao(html, tipo) { lemSituacao.innerHTML = html; lemSituacao.className = 'situacao' + (tipo ? ' ' + tipo : ''); }
+    function ocupado(sim) { [btnSalvar, btnTestar, btnDesligar].forEach(function (b) { b.disabled = sim; }); }
+
+    function inscreverNoServidor(sub, prefs) {
+      var dados = JSON.stringify({ endpoint: sub.endpoint, keys: sub.toJSON().keys, prefs: prefs });
+      return jsonDe('formato=push_inscrever&d=' + encodeURIComponent(dados)).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.motivo) || 'servidor');
+        cfgLem = { ativo: true, prefs: prefs, id: r.id, sinc: Date.now(), chave: infoLem.chave };
+        guardarCfg();
+        return r;
+      });
+    }
+    function obterInscricao(criar) {
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (sub) {
+          // se a chave do servidor mudou, refaz a inscrição
+          if (sub && cfgLem.chave && cfgLem.chave !== infoLem.chave) return sub.unsubscribe().then(function () { return null; });
+          return sub;
+        }).then(function (sub) {
+          if (sub || !criar) return sub;
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveBytes(infoLem.chave) });
+        });
+      });
+    }
+
+    btnSalvar.addEventListener('click', function () {
+      var prefs = prefsDoPainel();
+      if (!prefs.tipos.length) { situacao('Marque pelo menos um tipo de reunião.', 'erro'); return; }
+      if (!prefs.vesp && !prefs.antes) { situacao('Escolha a véspera ou um horário antes da reunião.', 'erro'); return; }
+      ocupado(true);
+      situacao('Ativando…', '');
+      // o pedido de permissão precisa sair direto do toque (exigência do iPhone)
+      var pedido = Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission();
+      Promise.resolve(pedido).then(function (perm) {
+        if (perm !== 'granted') throw new Error('permissao');
+        return obterInscricao(true);
+      }).then(function (sub) {
+        return inscreverNoServidor(sub, prefs);
+      }).then(function () {
+        preencherPainel();
+        situacao('<strong>Pronto! Lembretes ligados neste celular.</strong> Toque em <strong>Enviar um teste</strong> para ver como o aviso chega.', 'ok');
+      }).catch(function (err) {
+        if (String(err && err.message) === 'permissao') preencherPainel();
+        else situacao('Não consegui ativar agora. Verifique a internet e tente de novo.', 'erro');
+      }).finally(function () { ocupado(false); });
+    });
+
+    btnTestar.addEventListener('click', function () {
+      ocupado(true);
+      situacao('Enviando o teste… o aviso deve chegar em alguns segundos.', '');
+      jsonDe('formato=push_teste&s=' + cfgLem.id).then(function (r) {
+        if (r && r.ok) situacao('Teste enviado. Se o aviso não aparecer, confira se as notificações e o som do app estão ligados nas Configurações do celular.', 'ok');
+        else if (r && r.motivo === 'aguarde') situacao('Espere meio minuto antes de outro teste.', '');
+        else if (r && r.motivo === 'nao_inscrito') { cfgLem.ativo = false; guardarCfg(); preencherPainel(); situacao('Este celular saiu da lista. Toque em Ativar lembretes de novo.', 'erro'); }
+        else situacao('O teste não saiu (código ' + ((r && (r.codigo || r.motivo)) || '?') + '). Tente de novo mais tarde.', 'erro');
+      }).catch(function () { situacao('Sem conexão com a agenda. Tente de novo.', 'erro'); })
+        .finally(function () { ocupado(false); });
+    });
+
+    btnDesligar.addEventListener('click', function () {
+      ocupado(true);
+      var id = cfgLem.id;
+      obterInscricao(false).then(function (sub) { return sub ? sub.unsubscribe() : null; }).catch(function () {})
+        .then(function () { return id ? jsonDe('formato=push_sair&s=' + id).catch(function () {}) : null; })
+        .then(function () {
+          cfgLem.ativo = false; cfgLem.id = ''; guardarCfg(); preencherPainel();
+          situacao('Lembretes desligados neste celular.', '');
+        }).finally(function () { ocupado(false); });
+    });
+
+    function abrirPainel() { preencherPainel(); painel.classList.add('ativo'); btnSalvar.focus(); }
+    function fecharPainel() { painel.classList.remove('ativo'); sino.focus(); }
+    sino.addEventListener('click', abrirPainel);
+    document.getElementById('lemFechar').addEventListener('click', fecharPainel);
+    painel.addEventListener('click', function (e) { if (e.target === painel) fecharPainel(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && painel.classList.contains('ativo')) fecharPainel(); });
+
+    // Mostra o sino só quando a agenda já tem os lembretes ligados e o celular aceita (no iPhone, só com o app instalado)
+    var DEMO_LEM = /[?&]demo_lembretes=1/.test(location.search);
+    if (DEMO_LEM) {
+      // Só para ver como fica o painel (nada é ativado): .../?demo_lembretes=1
+      prepararLembretes({ ok: true, chave: 'demo', horaVespera: '19:00', cidades: ['Caarapó', 'Dourados', 'Fátima do Sul', 'Glória de Dourados', 'Itaporã', 'Rio Brilhante'] });
+      btnSalvar.addEventListener('click', function (e) { e.stopImmediatePropagation(); situacao('Demonstração: nada foi ativado.', ''); }, true);
+      abrirPainel();
+    } else if (suportaPush && (instalado || !ehIphone) && navigator.onLine) {
+      jsonDe('formato=push_info').then(prepararLembretes).catch(function () {});
+    }
+    function prepararLembretes(info) {
+        if (!info || !info.ok || !info.chave) return;
+        infoLem = info;
+        var sel = document.getElementById('lemCidade');
+        (info.cidades || []).forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); });
+        if (info.horaVespera) document.getElementById('lemHoraVesp').textContent = info.horaVespera;
+        sino.classList.add('ativo');
+        preencherPainel();
+        if (DEMO_LEM) return;
+        if (cfgLem.ativo && Notification.permission !== 'granted') { cfgLem.ativo = false; guardarCfg(); preencherPainel(); }
+        // Uma vez por dia confirma a inscrição com a agenda (refaz se o celular trocou o endereço)
+        if (cfgLem.ativo && Date.now() - (cfgLem.sinc || 0) > 24 * 3600 * 1000) {
+          obterInscricao(true).then(function (sub) { return inscreverNoServidor(sub, cfgLem.prefs); }).catch(function () {});
+        }
+        // Primeira vez no app instalado: oferece ligar os lembretes
+        var ofereceu = false;
+        try { ofereceu = localStorage.getItem('lembretesOferecido') === '1'; } catch (e) {}
+        if (instalado && !cfgLem.ativo && !ofereceu && Notification.permission === 'default') {
+          setTimeout(function () {
+            try { localStorage.setItem('lembretesOferecido', '1'); } catch (e) {}
+            abrirPainel();
+          }, 2500);
+        }
     }
   })();
   </script>

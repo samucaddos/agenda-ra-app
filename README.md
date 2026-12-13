@@ -33,3 +33,9 @@ A agenda continua vindo ao vivo do Google; nada das reuniões fica guardado no c
 - iPhone (Safari): abrir o endereço do app, tocar em **Compartilhar** (quadrado com seta)
   > **Adicionar à Tela de Início** > **Adicionar**.
 Quem já usava login na agenda entra uma vez de novo dentro do app.
+
+## Lembretes das reuniões
+O app mostra um sino (canto de baixo) quando a agenda do Google está com os lembretes ligados.
+A pessoa escolhe as reuniões e quando quer ser avisada; o aviso chega como notificação do próprio
+celular (Web Push), com o som configurado no aparelho. No iPhone, só com o app instalado pela
+Tela de Início (iOS 16.4+). Prévia do painel: `?demo_lembretes=1`.
