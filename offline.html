@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#033D60">
+  <title>Agenda RA Dourados</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #F4F6F9; color: #102233; font: 18px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    img { width: min(240px, 66vw); border-radius: 12px; margin-bottom: 18px; }
+    h1 { color: #033D60; font-size: 24px; margin: 0 0 10px; }
+    button { font: inherit; font-weight: 700; padding: 14px 26px; border: 0; border-radius: 12px; background: #033D60; color: #fff; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <img src="icones/logo.jpg" alt="Congregação Cristã no Brasil">
+  <h1>Sem conexão com a Agenda</h1>
+  <p>Verifique a internet do celular (Wi-Fi ou dados) e toque no botão abaixo.</p>
+  <button type="button" onclick="location.href='./'">Tentar novamente</button>
+  <script>window.addEventListener('online', function () { location.href = './'; });</script>
+</body>
+</html>

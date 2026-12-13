@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Agenda RA Dourados</title>
+  <meta name="description" content="Agenda de reuniões da Regional Administrativa Dourados/MS (CCB).">
+  <meta name="theme-color" content="#033D60">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icones/favicon-32.png">
+  <!-- iPhone / iPad -->
+  <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Agenda RA">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+    :root { --marinho: #033D60; --texto: #102233; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--marinho); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    body { padding-top: env(safe-area-inset-top); }
+    #app { position: fixed; inset: env(safe-area-inset-top) 0 0 0; width: 100%; height: calc(100% - env(safe-area-inset-top)); border: 0; background: #fff; }
+    #abertura { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--marinho); color: #fff; text-align: center; padding: 24px; transition: opacity .3s; z-index: 2; }
+    #abertura img { width: min(260px, 70vw); border-radius: 12px; }
+    #abertura p { margin: 0; font-size: 18px; }
+    #abertura.saiu { opacity: 0; pointer-events: none; }
+    #semRede { display: none; position: fixed; inset: 0; z-index: 3; background: #F4F6F9; color: var(--texto); flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; font-size: 18px; line-height: 1.45; }
+    #semRede h1 { color: var(--marinho); font-size: 24px; margin: 0 0 10px; }
+    #semRede.ativo { display: flex; }
+    button.grande { font: inherit; font-weight: 700; padding: 14px 26px; border: 0; border-radius: 12px; background: var(--marinho); color: #fff; margin-top: 14px; }
+    #dica { display: none; position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 4; background: #fff; color: var(--texto); border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.25); padding: 14px 16px 14px 16px; font-size: 16px; line-height: 1.4; }
+    #dica.ativo { display: block; }
+    #dica strong { color: var(--marinho); }
+    #dica .acoes { display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px; }
+    #dica button { font: inherit; border-radius: 10px; padding: 9px 14px; border: 1px solid #D8E1EC; background: #fff; color: var(--texto); }
+    #dica button.principal { background: var(--marinho); color: #fff; border-color: var(--marinho); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div id="abertura" aria-live="polite">
+    <img src="icones/logo.jpg" alt="Congregação Cristã no Brasil">
+    <p>Abrindo a Agenda RA Dourados…</p>
+  </div>
+
+  <div id="semRede" role="alert">
+    <h1>Sem conexão com a Agenda</h1>
+    <p>Verifique a internet do celular (Wi-Fi ou dados) e toque no botão abaixo.</p>
+    <button class="grande" type="button" onclick="location.reload()">Tentar novamente</button>
+  </div>
+
+  <iframe id="app" title="Agenda RA Dourados" allow="geolocation; clipboard-write; fullscreen" referrerpolicy="no-referrer-when-downgrade"></iframe>
+
+  <div id="dica" role="dialog" aria-label="Instalar o aplicativo">
+    <div id="dicaTexto"></div>
+    <div class="acoes">
+      <button type="button" id="dicaFechar">Agora não</button>
+      <button type="button" id="dicaInstalar" class="principal" hidden>Instalar</button>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    // Endereço público da agenda (Google Apps Script). É o mesmo que o app Android abre.
+    var AGENDA = 'https://script.google.com/macros/s/AKfycbzfvQeNNnQNIkzHGkSXYrzidkPoAON3SomVIr8iwSEHNIpHBuiR0zGsUUyKGc6k2vo/exec';
+
+    // Repassa os parâmetros do link (?l=..., ?chamado=..., ?presenca=1 etc.) para a agenda
+    // e avisa a agenda que ela está aberta dentro do aplicativo (pwa=1).
+    var qs = new URLSearchParams(location.search);
+    qs.delete('origem');
+    qs.set('pwa', '1');
+    var destino = AGENDA + '?' + qs.toString();
+
+    var app = document.getElementById('app');
+    var abertura = document.getElementById('abertura');
+    var semRede = document.getElementById('semRede');
+
+    function mostrarSemRede() { semRede.classList.add('ativo'); abertura.classList.add('saiu'); }
+    if (!navigator.onLine) { mostrarSemRede(); }
+    else { app.src = destino; }
+    app.addEventListener('load', function () { setTimeout(function () { abertura.classList.add('saiu'); }, 250); });
+    window.addEventListener('online', function () { if (semRede.classList.contains('ativo')) location.reload(); });
+    // Se a agenda não responder em 25 s, oferece tentar de novo
+    setTimeout(function () { if (!abertura.classList.contains('saiu')) mostrarSemRede(); }, 25000);
+
+    // Volta a buscar a versão mais nova quando o app fica mais de 3 min em segundo plano (igual ao app Android)
+    var escondidoEm = 0;
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { escondidoEm = Date.now(); return; }
+      if (escondidoEm && Date.now() - escondidoEm > 3 * 60 * 1000 && navigator.onLine) { app.src = destino; }
+      escondidoEm = 0;
+    });
+
+    // Service worker: deixa o app instalável e mostra a tela "sem conexão" quando não há internet
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    }
+
+    // ===== Dica de instalação =====
+    var dica = document.getElementById('dica');
+    var dicaTexto = document.getElementById('dicaTexto');
+    var btnInstalar = document.getElementById('dicaInstalar');
+    var instalado = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    var dispensou = false;
+    try { dispensou = localStorage.getItem('dicaInstalarFechada') === '1'; } catch (e) {}
+    var ua = navigator.userAgent || '';
+    var ehIphone = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var ehSafari = ehIphone && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA|Instagram|FBAN|FBAV|WhatsApp/.test(ua);
+    var pedido = null;
+
+    function abrirDica(html, comBotao) {
+      if (instalado || dispensou) return;
+      dicaTexto.innerHTML = html;
+      btnInstalar.hidden = !comBotao;
+      dica.classList.add('ativo');
+    }
+    document.getElementById('dicaFechar').addEventListener('click', function () {
+      dica.classList.remove('ativo');
+      try { localStorage.setItem('dicaInstalarFechada', '1'); } catch (e) {}
+    });
+
+    // Android (Chrome, Edge, Samsung Internet): botão "Instalar" de verdade
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      pedido = e;
+      abrirDica('<strong>Instale a Agenda RA</strong> no seu celular: abre direto pelo ícone, em tela cheia.', true);
+    });
+    btnInstalar.addEventListener('click', function () {
+      if (!pedido) return;
+      pedido.prompt();
+      pedido.userChoice.finally(function () { pedido = null; dica.classList.remove('ativo'); });
+    });
+    window.addEventListener('appinstalled', function () { dica.classList.remove('ativo'); });
+
+    // iPhone: o Safari não tem botão automático, então mostramos o passo a passo
+    if (ehIphone) {
+      setTimeout(function () {
+        if (ehSafari) {
+          abrirDica('<strong>Instale a Agenda RA no iPhone:</strong> toque em <strong>Compartilhar</strong> ' +
+            '(o quadrado com a seta para cima) e depois em <strong>Adicionar à Tela de Início</strong>.', false);
+        } else {
+          abrirDica('<strong>Para instalar no iPhone</strong>, abra este endereço no <strong>Safari</strong> ' +
+            'e use Compartilhar &gt; <strong>Adicionar à Tela de Início</strong>.', false);
+        }
+      }, 4000);
+    }
+  })();
+  </script>
+</body>
+</html>
