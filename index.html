@@ -243,7 +243,7 @@
     function prefsDoPainel() {
       var tipos = [];
       document.querySelectorAll('#lemTipos input:checked').forEach(function (c) { tipos.push(c.value); });
-      return { cid: document.getElementById('lemCidade').value, tipos: tipos, vesp: document.getElementById('lemVespera').checked, antes: Number(document.getElementById('lemAntes').value) };
+      return { cid: document.getElementById('lemCidade').value, tipos: tipos, vesp: document.getElementById('lemVespera').checked, antes: Number(document.getElementById('lemAntes').value), fav: favLista() };
     }
     function preencherPainel() {
       var p = cfgLem.prefs;
@@ -262,7 +262,8 @@
       if (permissao === 'denied') {
         situacao('As notificações deste app estão bloqueadas no celular. Abra as Configurações do celular &gt; Notificações (ou Apps) &gt; Agenda RA e permita. Depois volte aqui.', 'erro');
       } else if (ligado) {
-        situacao('<strong>Lembretes ligados neste celular.</strong> Você pode mudar as escolhas abaixo.', 'ok');
+        var nFav = favLista().length;
+        situacao('<strong>Lembretes ligados neste celular.</strong> Você pode mudar as escolhas abaixo.' + (nFav ? ' Reuniões marcadas com estrela: ' + nFav + ' (o aviso delas chega mesmo fora dos tipos marcados).' : ''), 'ok');
       } else {
         situacao('Escolha as reuniões e quando quer ser avisado. Depois toque em <strong>Ativar lembretes</strong> e permita as notificações.', '');
       }
@@ -294,7 +295,7 @@
 
     btnSalvar.addEventListener('click', function () {
       var prefs = prefsDoPainel();
-      if (!prefs.tipos.length) { situacao('Marque pelo menos um tipo de reunião.', 'erro'); return; }
+      if (!prefs.tipos.length && !prefs.fav.length) { situacao('Marque pelo menos um tipo de reunião.', 'erro'); return; }
       if (!prefs.vesp && !prefs.antes) { situacao('Escolha a véspera ou um horário antes da reunião.', 'erro'); return; }
       ocupado(true);
       situacao('Ativando…', '');
@@ -357,7 +358,7 @@
     // Sino no topo: a agenda mostra o botão no próprio cabeçalho quando recebe este aviso; se a agenda for antiga, fica o sino flutuante
     var sinoNoTopo = false;
     function avisarTopo() {
-      var dados = { tipo: 'sino-topo', ativo: sino.classList.contains('ativo'), ligado: sino.classList.contains('ligado') };
+      var dados = { tipo: 'sino-topo', ativo: sino.classList.contains('ativo'), ligado: sino.classList.contains('ligado'), fav: favLista() };
       (function enviar(w, n) {
         try { w.postMessage(dados, '*'); for (var i = 0; i < w.frames.length && n < 4; i++) enviar(w.frames[i], n + 1); } catch (e) {}
       })(document.getElementById('app').contentWindow, 0);
@@ -366,7 +367,27 @@
       if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin) || !e.data) return;
       if (e.data.tipo === 'sino-topo-ok' && !sinoNoTopo) { sinoNoTopo = true; document.body.classList.add('sino-no-topo'); }
       else if (e.data.tipo === 'abrir-lembretes' && sino.classList.contains('ativo')) abrirPainel();
+      else if (e.data.tipo === 'lembrar-esta' && sino.classList.contains('ativo') && typeof e.data.id === 'string' && e.data.id && e.data.id.length <= 200) alternarFav(e.data.id);
     });
+    // "Lembrar desta reunião": a estrela no detalhe da reunião guarda o id aqui e manda junto com as escolhas
+    function favLista() {
+      try { var f = JSON.parse(localStorage.getItem('lembretesFav') || '[]'); return Array.isArray(f) ? f.filter(function (x) { return typeof x === 'string'; }).slice(-30) : []; } catch (e) { return []; }
+    }
+    function gravarFav(f) { try { localStorage.setItem('lembretesFav', JSON.stringify(f)); } catch (e) {} }
+    function alternarFav(id) {
+      var antes = favLista(), f = antes.slice(), i = f.indexOf(id), ligou = i < 0;
+      if (ligou) { f.push(id); if (f.length > 30) f.shift(); } else f.splice(i, 1);
+      gravarFav(f);
+      avisarTopo();
+      if (cfgLem.ativo && cfgLem.prefs && Notification.permission === 'granted') {
+        var prefs = Object.assign({}, cfgLem.prefs, { fav: f });
+        obterInscricao(true).then(function (sub) { return inscreverNoServidor(sub, prefs); })
+          .catch(function () { gravarFav(antes); avisarTopo(); });
+      } else if (ligou) {
+        abrirPainel();
+        situacao('Para receber o lembrete desta reunião, toque em <strong>Ativar lembretes</strong> e permita as notificações.', '');
+      }
+    }
     setInterval(function () { if (sino.classList.contains('ativo')) avisarTopo(); }, 2000);
     function prepararLembretes(info) {
         if (!info || !info.ok || !info.chave) return;
