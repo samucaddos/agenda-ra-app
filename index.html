@@ -280,7 +280,9 @@
       if (ehAndroid) return { html: '<strong>Instalar no Android:</strong><ol><li>Toque nos <strong>três pontinhos ⋮</strong> no canto de cima do Chrome.</li><li>Toque em <strong>Instalar app</strong> (ou <strong>Adicionar à tela inicial</strong>).</li><li>Confirme em <strong>Instalar</strong>.</li></ol>', botao: false };
       return { html: '<strong>Instalar no computador:</strong> no Chrome ou no Edge, clique no ícone de instalar no fim da barra de endereço, ou no menu ⋮ e em <strong>Instalar Agenda RA</strong>.', botao: false };
     }
+    var emBreve = false;
     function abrirDica(forcar) {
+      if (emBreve) return;
       if (!forcar && (instalado || dispensou)) return;
       var t = textoInstalar();
       dicaTexto.innerHTML = t.html;
@@ -485,6 +487,7 @@
       if (e.data.tipo === 'sino-topo-ok' && !sinoNoTopo) { sinoNoTopo = true; document.body.classList.add('sino-no-topo'); }
       else if (e.data.tipo === 'abrir-lembretes' && sino.classList.contains('ativo')) abrirPainel();
       else if (e.data.tipo === 'abrir-instalar') abrirDica(true);
+      else if (e.data.tipo === 'em-breve') { emBreve = e.data.ativo === true; if (emBreve) dica.classList.remove('ativo'); }
       else if (e.data.tipo === 'lembrar-esta' && sino.classList.contains('ativo') && typeof e.data.id === 'string' && e.data.id && e.data.id.length <= 200) alternarFav(e.data.id);
     });
     // "Lembrar desta reunião": a estrela no detalhe da reunião guarda o id aqui e manda junto com as escolhas
