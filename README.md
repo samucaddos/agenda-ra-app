@@ -1,6 +1,6 @@
 # Agenda RA Dourados — aplicativo instalável (Android e iPhone)
 
-Endereço do app: https://samucaddos.github.io/agenda-ra-app/
+Endereço do app: https://agendaccbradourados.com.br/ (o antigo https://samucaddos.github.io/agenda-ra-app/ redireciona para ele)
 
 ## Por que hoje não instala bem
 A agenda é um app web do Google Apps Script (endereço script.google.com/.../exec).
