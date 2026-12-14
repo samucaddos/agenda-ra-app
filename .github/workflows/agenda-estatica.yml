@@ -1,0 +1,39 @@
+name: Agenda estatica
+# Copia a lista publica de reunioes para dados/agenda.json (servida pelo proprio dominio),
+# para que muitos acessos ao mesmo tempo nao pesem no Apps Script.
+# So publica quando a agenda estiver liberada; com a agenda fechada, apaga os arquivos.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: agenda-estatica
+  cancel-in-progress: false
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar dados
+        run: |
+          U='https://script.google.com/macros/s/AKfycbzfvQeNNnQNIkzHGkSXYrzidkPoAON3SomVIr8iwSEHNIpHBuiR0zGsUUyKGc6k2vo/exec'
+          mkdir -p dados
+          estado=$(curl -sfL -m 60 "$U?formato=estado" || true)
+          echo "estado: $estado"
+          if echo "$estado" | grep -q '"liberada":true'; then
+            if curl -sfL -m 120 "$U?formato=json" -o /tmp/a.json && python3 -c "import json;d=json.load(open('/tmp/a.json'));assert isinstance(d,list) and len(d)>0"; then cp /tmp/a.json dados/agenda.json; fi
+            if curl -sfL -m 120 "$U?formato=destaques" -o /tmp/d.json && python3 -c "import json;d=json.load(open('/tmp/d.json'));assert isinstance(d,dict) and 'comunicados' in d"; then cp /tmp/d.json dados/destaques.json; fi
+          elif echo "$estado" | grep -q '"liberada":false'; then
+            rm -f dados/agenda.json dados/destaques.json
+          else
+            echo "Nao deu para saber o estado; nada muda."
+          fi
+          touch dados/.gitkeep
+      - name: Gravar se mudou
+        run: |
+          git add -A dados
+          if git diff --cached --quiet; then echo "Sem mudancas."; exit 0; fi
+          git -c user.name="agenda-bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Atualiza dados da agenda"
+          git push
