@@ -27,6 +27,19 @@
     #semRede { display: none; position: fixed; inset: 0; z-index: 3; background: #F4F6F9; color: var(--texto); flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; font-size: 18px; line-height: 1.45; }
     #semRede h1 { color: var(--marinho); font-size: 24px; margin: 0 0 10px; }
     #semRede.ativo { display: flex; }
+    #semRede.comCopia { justify-content: flex-start; overflow-y: auto; padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+    #semRede.comCopia h1 { margin-top: 6px; }
+    #copia { display: none; width: 100%; max-width: 560px; text-align: left; margin-top: 18px; }
+    #semRede.comCopia #copia { display: block; }
+    #copiaInfo { font-size: 15px; color: #5b6472; margin: 0 0 12px; text-align: center; }
+    #copiaCidades { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; }
+    #copiaCidades button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1.5px solid #c9d1dc; background: #fff; font-size: 16px; color: var(--texto); }
+    #copiaCidades button[aria-pressed="true"] { background: var(--marinho); border-color: var(--marinho); color: #fff; }
+    #copiaLista h2 { font-size: 16px; text-transform: capitalize; color: var(--marinho); margin: 16px 0 6px; }
+    .copia-item { background: #fff; border: 1px solid #dfe4ea; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+    .copia-item .q { font-weight: 700; color: var(--marinho); font-size: 15px; }
+    .copia-item .t { font-weight: 700; margin: 2px 0; }
+    .copia-item .l { font-size: 15px; color: #5b6472; }
     button.grande { font: inherit; font-weight: 700; padding: 14px 26px; border: 0; border-radius: 12px; background: var(--marinho); color: #fff; margin-top: 14px; }
     #dica { display: none; position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 4; background: #fff; color: var(--texto); border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.25); padding: 14px 16px 14px 16px; font-size: 16px; line-height: 1.4; }
     #dica.ativo { display: block; }
@@ -70,6 +83,11 @@
     <h1>Sem conexão com a Agenda</h1>
     <p>Verifique a internet do celular (Wi-Fi ou dados) e toque no botão abaixo.</p>
     <button class="grande" type="button" onclick="location.reload()">Tentar novamente</button>
+    <div id="copia">
+      <p id="copiaInfo"></p>
+      <div id="copiaCidades" role="group" aria-label="Cidade"></div>
+      <div id="copiaLista"></div>
+    </div>
   </div>
 
   <iframe id="app" title="Agenda RA Dourados" allow="geolocation; clipboard-write; microphone; fullscreen" referrerpolicy="no-referrer-when-downgrade"></iframe>
@@ -123,6 +141,8 @@
     // e avisa a agenda que ela está aberta dentro do aplicativo (pwa=1).
     var qs = new URLSearchParams(location.search);
     qs.delete('origem');
+    var demoSemRede = qs.get('demo_sem_rede') === '1';
+    qs.delete('demo_sem_rede');
     qs.delete('demo_lembretes');
     qs.set('pwa', '1');
     var destino = AGENDA + '?' + qs.toString();
@@ -131,10 +151,75 @@
     var abertura = document.getElementById('abertura');
     var semRede = document.getElementById('semRede');
 
-    function mostrarSemRede() { semRede.classList.add('ativo'); abertura.classList.add('saiu'); }
+    /* ===== Agenda sem internet: guarda a última lista vista e mostra quando falta sinal ===== */
+    var CHAVE_COPIA = 'agendaCopia';
+    function hojeStr() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+    function guardarCopia() {
+      if (!navigator.onLine || !window.fetch) return;
+      fetch(AGENDA + '?formato=json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (lista) {
+        if (!Array.isArray(lista)) return;
+        var hoje = hojeStr();
+        var r = lista.filter(function (x) { return x && typeof x.data === 'string' && x.data >= hoje && !x.conferir; }).slice(0, 400).map(function (x) {
+          return { t: String(x.titulo || '').slice(0, 160), d: x.data, i: String(x.inicio || ''), f: String(x.fim || ''), l: String(x.local || '').slice(0, 120) };
+        });
+        if (r.length) { try { localStorage.setItem(CHAVE_COPIA, JSON.stringify({ em: Date.now(), r: r })); } catch (e) {} }
+        if (demoSemRede) mostrarSemRede();
+      }).catch(function () {});
+    }
+    function cidadeDe(m) {
+      var c = (m.l || '').split(/[-,\/]/)[0].trim();
+      if (!c) { var p = m.t.split(' - '); if (p.length > 1) c = p[0].trim(); }
+      return c.length > 1 && c.length < 40 ? c : '';
+    }
+    function mostrarCopia() {
+      var dados = null;
+      try { dados = JSON.parse(localStorage.getItem(CHAVE_COPIA) || 'null'); } catch (e) {}
+      if (!dados || !Array.isArray(dados.r)) return;
+      var hoje = hojeStr();
+      var itens = dados.r.filter(function (m) { return m && m.d >= hoje; });
+      if (!itens.length) return;
+      var quando = new Date(dados.em);
+      document.getElementById('copiaInfo').textContent = 'Última agenda guardada em ' + quando.toLocaleDateString('pt-BR') + ' às ' + quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '. Pode ter mudado desde então.';
+      var cidades = [];
+      itens.forEach(function (m) { var c = cidadeDe(m); if (c && cidades.indexOf(c) < 0) cidades.push(c); });
+      cidades.sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
+      var escolhida = '';
+      var caixaC = document.getElementById('copiaCidades');
+      function botao(nome, valor) {
+        var b = document.createElement('button'); b.type = 'button'; b.textContent = nome;
+        b.setAttribute('aria-pressed', valor === escolhida ? 'true' : 'false');
+        b.addEventListener('click', function () { escolhida = valor; Array.prototype.forEach.call(caixaC.children, function (x) { x.setAttribute('aria-pressed', 'false'); }); b.setAttribute('aria-pressed', 'true'); desenhar(); });
+        caixaC.appendChild(b);
+      }
+      caixaC.innerHTML = '';
+      botao('Todas', '');
+      cidades.forEach(function (c) { botao(c, c); });
+      function desenhar() {
+        var lista = document.getElementById('copiaLista'); lista.innerHTML = '';
+        var ultimoMes = '', n = 0;
+        itens.forEach(function (m) {
+          if (escolhida && cidadeDe(m) !== escolhida && m.t.indexOf(escolhida) < 0) return;
+          if (n >= 150) return; n++;
+          var dt = new Date(m.d + 'T12:00:00');
+          var mes = dt.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+          if (mes !== ultimoMes) { var h = document.createElement('h2'); h.textContent = mes; lista.appendChild(h); ultimoMes = mes; }
+          var c = document.createElement('div'); c.className = 'copia-item';
+          var q = document.createElement('div'); q.className = 'q';
+          q.textContent = dt.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) + (m.i ? ' · ' + m.i + (m.f ? '–' + m.f : '') : '');
+          var t = document.createElement('div'); t.className = 't'; t.textContent = m.t;
+          c.appendChild(q); c.appendChild(t);
+          if (m.l) { var l = document.createElement('div'); l.className = 'l'; l.textContent = m.l; c.appendChild(l); }
+          lista.appendChild(c);
+        });
+        if (!n) { var v = document.createElement('p'); v.textContent = 'Nenhuma reunião guardada para esta cidade.'; lista.appendChild(v); }
+      }
+      desenhar();
+      semRede.classList.add('comCopia');
+    }
+    function mostrarSemRede() { semRede.classList.add('ativo'); abertura.classList.add('saiu'); mostrarCopia(); }
     if (!navigator.onLine) { mostrarSemRede(); }
     else { app.src = destino; }
-    app.addEventListener('load', function () { setTimeout(function () { abertura.classList.add('saiu'); }, 250); });
+    app.addEventListener('load', function () { setTimeout(function () { abertura.classList.add('saiu'); }, 250); setTimeout(guardarCopia, 4000); });
     window.addEventListener('online', function () { if (semRede.classList.contains('ativo')) location.reload(); });
     // Se a agenda não responder em 25 s, oferece tentar de novo
     setTimeout(function () { if (!abertura.classList.contains('saiu')) mostrarSemRede(); }, 25000);
