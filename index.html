@@ -150,6 +150,16 @@
     qs.set('pwa', '1');
     var destino = AGENDA + '?' + qs.toString();
 
+    // Tira o "?origem=..." da barra do navegador (o app já leu o endereço acima)
+    try {
+      var barra = new URLSearchParams(location.search);
+      if (barra.has('origem')) {
+        barra.delete('origem');
+        var resto = barra.toString();
+        history.replaceState(history.state, '', location.pathname + (resto ? '?' + resto : '') + location.hash);
+      }
+    } catch (e) {}
+
     var app = document.getElementById('app');
     var abertura = document.getElementById('abertura');
     var semRede = document.getElementById('semRede');
