@@ -47,6 +47,8 @@
     #dica strong { color: var(--marinho); }
     #dica .acoes { display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px; }
     #dica button { font: inherit; border-radius: 10px; padding: 9px 14px; border: 1px solid #D8E1EC; background: #fff; color: var(--texto); }
+    #dica ol { margin: 8px 0 0; padding-left: 22px; } #dica li { margin: 4px 0; }
+    @media (max-width: 860px) { #dica { bottom: calc(84px + env(safe-area-inset-bottom)); } }
     #dica button.principal { background: var(--marinho); color: #fff; border-color: var(--marinho); font-weight: 700; }
     /* ===== Lembretes das reuniões ===== */
     #sino { display: none; position: fixed; left: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 3; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff; background: var(--marinho); color: #fff; font-size: 22px; line-height: 1; box-shadow: 0 4px 14px rgba(0,0,0,.3); cursor: pointer; }
@@ -245,48 +247,66 @@
     var btnInstalar = document.getElementById('dicaInstalar');
     var instalado = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     var dispensou = false;
-    try { dispensou = localStorage.getItem('dicaInstalarFechada') === '1'; } catch (e) {}
+    try {
+      var fechou = localStorage.getItem('dicaInstalarFechada');
+      if (fechou === '1') { localStorage.setItem('dicaInstalarFechada', String(Date.now())); fechou = String(Date.now()); }
+      dispensou = !!fechou && (Date.now() - Number(fechou)) < 30 * 24 * 3600 * 1000;
+    } catch (e) {}
     var ua = navigator.userAgent || '';
     var ehIphone = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var ehSafari = ehIphone && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA|Instagram|FBAN|FBAV|WhatsApp/.test(ua);
+    var ehAndroid = /Android/.test(ua);
+    var dentroDeOutroApp = /WhatsApp|Instagram|FBAN|FBAV|FB_IAB|Line\/|Telegram|; wv\)/.test(ua);
+    var ehSamsung = /SamsungBrowser/.test(ua);
     var pedido = null;
 
-    function abrirDica(html, comBotao) {
-      if (instalado || dispensou) return;
-      dicaTexto.innerHTML = html;
-      btnInstalar.hidden = !comBotao;
+    function textoInstalar() {
+      if (instalado) return { html: '<strong>O app já está instalado</strong> neste celular. Abra pelo ícone <strong>Agenda RA</strong> na tela inicial.', botao: false };
+      if (pedido) return { html: '<strong>Instale a Agenda RA</strong> no seu celular: abre direto pelo ícone, em tela cheia, e pode avisar das reuniões.', botao: true };
+      if (ehIphone && ehSafari) return { html: '<strong>Instalar no iPhone:</strong><ol><li>Toque em <strong>Compartilhar</strong> (o quadrado com a seta para cima, embaixo da tela).</li><li>Desça e toque em <strong>Adicionar à Tela de Início</strong>.</li><li>Toque em <strong>Adicionar</strong>.</li></ol>', botao: false };
+      if (ehIphone) return { html: '<strong>Instalar no iPhone:</strong><ol><li>Abra este endereço no <strong>Safari</strong>.</li><li>Toque em <strong>Compartilhar</strong> e em <strong>Adicionar à Tela de Início</strong>.</li></ol>', botao: false };
+      if (ehAndroid && dentroDeOutroApp) return { html: '<strong>Para instalar</strong>, abra a agenda no navegador:<ol><li>Toque nos <strong>três pontinhos ⋮</strong> no canto de cima.</li><li>Toque em <strong>Abrir no Chrome</strong> (ou Abrir no navegador).</li><li>No Chrome, toque de novo em ⋮ e em <strong>Instalar app</strong>.</li></ol>', botao: false };
+      if (ehAndroid && ehSamsung) return { html: '<strong>Instalar no Samsung:</strong><ol><li>Toque no menu <strong>☰</strong> embaixo da tela.</li><li>Toque em <strong>Adicionar página a</strong> e depois em <strong>Tela inicial</strong>.</li></ol>', botao: false };
+      if (ehAndroid) return { html: '<strong>Instalar no Android:</strong><ol><li>Toque nos <strong>três pontinhos ⋮</strong> no canto de cima do Chrome.</li><li>Toque em <strong>Instalar app</strong> (ou <strong>Adicionar à tela inicial</strong>).</li><li>Confirme em <strong>Instalar</strong>.</li></ol>', botao: false };
+      return { html: '<strong>Instalar no computador:</strong> no Chrome ou no Edge, clique no ícone de instalar no fim da barra de endereço, ou no menu ⋮ e em <strong>Instalar Agenda RA</strong>.', botao: false };
+    }
+    function abrirDica(forcar) {
+      if (!forcar && (instalado || dispensou)) return;
+      var t = textoInstalar();
+      dicaTexto.innerHTML = t.html;
+      btnInstalar.hidden = !t.botao;
+      document.getElementById('dicaFechar').textContent = (instalado || !t.botao) && forcar ? 'Fechar' : 'Agora não';
       dica.classList.add('ativo');
     }
     document.getElementById('dicaFechar').addEventListener('click', function () {
       dica.classList.remove('ativo');
-      try { localStorage.setItem('dicaInstalarFechada', '1'); } catch (e) {}
+      if (!instalado) { dispensou = true; try { localStorage.setItem('dicaInstalarFechada', String(Date.now())); } catch (e) {} }
     });
 
     // Android (Chrome, Edge, Samsung Internet): botão "Instalar" de verdade
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
       pedido = e;
-      abrirDica('<strong>Instale a Agenda RA</strong> no seu celular: abre direto pelo ícone, em tela cheia.', true);
+      abrirDica(false);
     });
     btnInstalar.addEventListener('click', function () {
       if (!pedido) return;
       pedido.prompt();
       pedido.userChoice.finally(function () { pedido = null; dica.classList.remove('ativo'); });
     });
-    window.addEventListener('appinstalled', function () { dica.classList.remove('ativo'); });
+    window.addEventListener('appinstalled', function () { instalado = true; dica.classList.remove('ativo'); avisarInstalar(); });
 
-    // iPhone: o Safari não tem botão automático, então mostramos o passo a passo
-    if (ehIphone) {
-      setTimeout(function () {
-        if (ehSafari) {
-          abrirDica('<strong>Instale a Agenda RA no iPhone:</strong> toque em <strong>Compartilhar</strong> ' +
-            '(o quadrado com a seta para cima) e depois em <strong>Adicionar à Tela de Início</strong>. Instalado, o app também pode avisar das reuniões.', false);
-        } else {
-          abrirDica('<strong>Para instalar no iPhone</strong>, abra este endereço no <strong>Safari</strong> ' +
-            'e use Compartilhar &gt; <strong>Adicionar à Tela de Início</strong>.', false);
-        }
-      }, 4000);
+    // Sem botão automático (iPhone, WhatsApp, Samsung): mostra o passo a passo depois de alguns segundos
+    if (ehIphone || ehAndroid) setTimeout(function () { if (!pedido) abrirDica(false); }, ehIphone ? 4000 : 7000);
+
+    // A agenda (no menu Mais) mostra "Instalar o app" enquanto não estiver instalado
+    function avisarInstalar() {
+      var dados = { tipo: 'instalar-estado', pode: !instalado };
+      (function enviar(w, n) {
+        try { w.postMessage(dados, '*'); for (var i = 0; i < w.frames.length && n < 4; i++) enviar(w.frames[i], n + 1); } catch (e) {}
+      })(document.getElementById('app').contentWindow, 0);
     }
+    setInterval(avisarInstalar, 3000);
 
     // ===== Lembretes das reuniões (notificação do próprio celular) =====
     var TIPOS_LEM = [
@@ -454,6 +474,7 @@
       if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin) || !e.data) return;
       if (e.data.tipo === 'sino-topo-ok' && !sinoNoTopo) { sinoNoTopo = true; document.body.classList.add('sino-no-topo'); }
       else if (e.data.tipo === 'abrir-lembretes' && sino.classList.contains('ativo')) abrirPainel();
+      else if (e.data.tipo === 'abrir-instalar') abrirDica(true);
       else if (e.data.tipo === 'lembrar-esta' && sino.classList.contains('ativo') && typeof e.data.id === 'string' && e.data.id && e.data.id.length <= 200) alternarFav(e.data.id);
     });
     // "Lembrar desta reunião": a estrela no detalhe da reunião guarda o id aqui e manda junto com as escolhas
