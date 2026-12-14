@@ -35,7 +35,8 @@
     #copiaCidades { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; }
     #copiaCidades button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1.5px solid #c9d1dc; background: #fff; font-size: 16px; color: var(--texto); }
     #copiaCidades button[aria-pressed="true"] { background: var(--marinho); border-color: var(--marinho); color: #fff; }
-    #copiaLista h2 { font-size: 16px; text-transform: capitalize; color: var(--marinho); margin: 16px 0 6px; }
+    #copiaLista h2 { font-size: 16px; color: var(--marinho); margin: 16px 0 6px; }
+    #copiaLista h2::first-letter { text-transform: uppercase; }
     .copia-item { background: #fff; border: 1px solid #dfe4ea; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
     .copia-item .q { font-weight: 700; color: var(--marinho); font-size: 15px; }
     .copia-item .t { font-weight: 700; margin: 2px 0; }
@@ -166,10 +167,11 @@
         if (demoSemRede) mostrarSemRede();
       }).catch(function () {});
     }
+    var CIDADES_RA = ['Caarapó', 'Dourados', 'Fátima do Sul', 'Glória de Dourados', 'Itaporã', 'Rio Brilhante'];
     function cidadeDe(m) {
-      var c = (m.l || '').split(/[-,\/]/)[0].trim();
-      if (!c) { var p = m.t.split(' - '); if (p.length > 1) c = p[0].trim(); }
-      return c.length > 1 && c.length < 40 ? c : '';
+      var txt = (m.t + ' ' + m.l).toLowerCase(), achou = '';
+      CIDADES_RA.forEach(function (c) { if (!achou && txt.indexOf(c.toLowerCase()) >= 0 && !(c === 'Dourados' && txt.indexOf('glória de dourados') >= 0)) achou = c; });
+      return achou;
     }
     function mostrarCopia() {
       var dados = null;
@@ -182,7 +184,7 @@
       document.getElementById('copiaInfo').textContent = 'Última agenda guardada em ' + quando.toLocaleDateString('pt-BR') + ' às ' + quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '. Pode ter mudado desde então.';
       var cidades = [];
       itens.forEach(function (m) { var c = cidadeDe(m); if (c && cidades.indexOf(c) < 0) cidades.push(c); });
-      cidades.sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
+      cidades = CIDADES_RA.filter(function (c) { return cidades.indexOf(c) >= 0; });
       var escolhida = '';
       var caixaC = document.getElementById('copiaCidades');
       function botao(nome, valor) {
@@ -198,7 +200,7 @@
         var lista = document.getElementById('copiaLista'); lista.innerHTML = '';
         var ultimoMes = '', n = 0;
         itens.forEach(function (m) {
-          if (escolhida && cidadeDe(m) !== escolhida && m.t.indexOf(escolhida) < 0) return;
+          if (escolhida && cidadeDe(m) !== escolhida) return;
           if (n >= 150) return; n++;
           var dt = new Date(m.d + 'T12:00:00');
           var mes = dt.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
