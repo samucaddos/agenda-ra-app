@@ -37,6 +37,8 @@
     /* ===== Lembretes das reuniões ===== */
     #sino { display: none; position: fixed; left: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 3; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff; background: var(--marinho); color: #fff; font-size: 22px; line-height: 1; box-shadow: 0 4px 14px rgba(0,0,0,.3); cursor: pointer; }
     #sino.ativo { display: block; }
+    /* No celular a agenda tem a barra de menu embaixo (cerca de 66px): o sino fica logo acima dela, do lado esquerdo, longe do botão da direita */
+    @media (max-width: 860px) { #sino { bottom: calc(80px + env(safe-area-inset-bottom)); left: 10px; width: 44px; height: 44px; font-size: 20px; opacity: .92; } }
     #sino.ligado::after { content: ""; position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 50%; background: #2EAD5B; border: 2px solid #fff; }
     #painel { display: none; position: fixed; inset: 0; z-index: 5; background: rgba(0,0,0,.45); align-items: flex-end; justify-content: center; }
     #painel.ativo { display: flex; }

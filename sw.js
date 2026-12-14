@@ -2,7 +2,7 @@
    Guarda só a "casca" do aplicativo (ícones, tela de abertura e tela sem conexão)
    e mostra os lembretes das reuniões com a notificação do próprio celular.
    A agenda em si vem sempre ao vivo do Google, então as reuniões nunca ficam desatualizadas. */
-const VERSAO = 'agenda-ra-v2';
+const VERSAO = 'agenda-ra-v3';
 const ESTADO = 'lembretes-estado'; // preferências e lembretes já mostrados (não é apagado nas atualizações)
 const AGENDA = 'https://script.google.com/macros/s/AKfycbzfvQeNNnQNIkzHGkSXYrzidkPoAON3SomVIr8iwSEHNIpHBuiR0zGsUUyKGc6k2vo/exec';
 const CASCA = [
