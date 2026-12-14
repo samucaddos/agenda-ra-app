@@ -37,6 +37,7 @@
     /* ===== Lembretes das reuniões ===== */
     #sino { display: none; position: fixed; left: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 3; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff; background: var(--marinho); color: #fff; font-size: 22px; line-height: 1; box-shadow: 0 4px 14px rgba(0,0,0,.3); cursor: pointer; }
     #sino.ativo { display: block; }
+    body.sino-no-topo #sino { display: none !important; }
     /* No celular a agenda tem a barra de menu embaixo (cerca de 66px): o sino fica logo acima dela, do lado esquerdo, longe do botão da direita */
     @media (max-width: 860px) { #sino { bottom: calc(80px + env(safe-area-inset-bottom)); left: 10px; width: 44px; height: 44px; font-size: 20px; opacity: .92; } }
     #sino.ligado::after { content: ""; position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 50%; background: #2EAD5B; border: 2px solid #fff; }
@@ -353,6 +354,20 @@
     } else if (suportaPush && (instalado || !ehIphone) && navigator.onLine) {
       jsonDe('formato=push_info').then(prepararLembretes).catch(function () {});
     }
+    // Sino no topo: a agenda mostra o botão no próprio cabeçalho quando recebe este aviso; se a agenda for antiga, fica o sino flutuante
+    var sinoNoTopo = false;
+    function avisarTopo() {
+      var dados = { tipo: 'sino-topo', ativo: sino.classList.contains('ativo'), ligado: sino.classList.contains('ligado') };
+      (function enviar(w, n) {
+        try { w.postMessage(dados, '*'); for (var i = 0; i < w.frames.length && n < 4; i++) enviar(w.frames[i], n + 1); } catch (e) {}
+      })(document.getElementById('app').contentWindow, 0);
+    }
+    window.addEventListener('message', function (e) {
+      if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin) || !e.data) return;
+      if (e.data.tipo === 'sino-topo-ok' && !sinoNoTopo) { sinoNoTopo = true; document.body.classList.add('sino-no-topo'); }
+      else if (e.data.tipo === 'abrir-lembretes' && sino.classList.contains('ativo')) abrirPainel();
+    });
+    setInterval(function () { if (sino.classList.contains('ativo')) avisarTopo(); }, 2000);
     function prepararLembretes(info) {
         if (!info || !info.ok || !info.chave) return;
         infoLem = info;
