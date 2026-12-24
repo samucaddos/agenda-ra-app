@@ -489,7 +489,28 @@
       else if (e.data.tipo === 'abrir-instalar') abrirDica(true);
       else if (e.data.tipo === 'em-breve') { emBreve = e.data.ativo === true; if (emBreve) dica.classList.remove('ativo'); }
       else if (e.data.tipo === 'lembrar-esta' && sino.classList.contains('ativo') && typeof e.data.id === 'string' && e.data.id && e.data.id.length <= 200) alternarFav(e.data.id);
+      else if (e.data.tipo === 'baixar-arquivo') baixarPeloApp(e);
     });
+    // Livretos e documentos: no celular o arquivo nao baixa de dentro da agenda (quadro do Google),
+    // entao a agenda manda o arquivo para ca e o download sai desta pagina.
+    var TIPOS_ARQUIVO = /^(application\/pdf|application\/msword|application\/vnd\.openxmlformats-officedocument\.[a-z.]+|application\/vnd\.ms-excel|image\/(png|jpeg)|text\/csv)$/;
+    function baixarPeloApp(e) {
+      var d = e.data;
+      if (typeof d.base64 !== 'string' || !d.base64 || d.base64.length > 40000000) return;
+      var mime = String(d.mime || '');
+      if (!TIPOS_ARQUIVO.test(mime)) return;
+      var nome = String(d.nome || 'arquivo').replace(/[\\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 150) || 'arquivo';
+      try {
+        var bin = atob(d.base64), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        var url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        var a = document.createElement('a');
+        a.href = url; a.download = nome; a.style.display = 'none';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        if (e.source && typeof d.id === 'string') e.source.postMessage({ tipo: 'baixar-arquivo-ok', id: d.id }, e.origin);
+      } catch (x) {}
+    }
     // "Lembrar desta reunião": a estrela no detalhe da reunião guarda o id aqui e manda junto com as escolhas
     function favLista() {
       try { var f = JSON.parse(localStorage.getItem('lembretesFav') || '[]'); return Array.isArray(f) ? f.filter(function (x) { return typeof x === 'string'; }).slice(-30) : []; } catch (e) { return []; }
