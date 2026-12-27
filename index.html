@@ -167,18 +167,16 @@
     /* ===== Agenda sem internet: guarda a última lista vista e mostra quando falta sinal ===== */
     var CHAVE_COPIA = 'agendaCopia';
     function hojeStr() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
-    function guardarCopia() {
-      if (!navigator.onLine || !window.fetch) return;
-      fetch(AGENDA + '?formato=json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (lista) {
-        if (!Array.isArray(lista)) return;
-        var hoje = hojeStr();
-        var r = lista.filter(function (x) { return x && typeof x.data === 'string' && x.data >= hoje && !x.conferir; }).slice(0, 400).map(function (x) {
-          return { t: String(x.titulo || '').slice(0, 160), d: x.data, i: String(x.inicio || ''), f: String(x.fim || ''), l: String(x.local || '').slice(0, 120) };
-        });
-        if (r.length) { try { localStorage.setItem(CHAVE_COPIA, JSON.stringify({ em: Date.now(), r: r })); } catch (e) {} }
-        if (demoSemRede) mostrarSemRede();
-      }).catch(function () {});
+    // A cópia vem da própria agenda, depois do login. Sem login não fica nenhuma reunião guardada no aparelho.
+    function guardarCopia(lista) {
+      if (!Array.isArray(lista)) return;
+      var hoje = hojeStr();
+      var r = lista.filter(function (x) { return x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.d)) && x.d >= hoje; }).slice(0, 400).map(function (x) {
+        return { t: String(x.t || '').slice(0, 160), d: x.d, i: String(x.i || '').slice(0, 5), f: String(x.f || '').slice(0, 5), l: String(x.l || '').slice(0, 120) };
+      });
+      if (r.length) { try { localStorage.setItem(CHAVE_COPIA, JSON.stringify({ em: Date.now(), r: r })); } catch (e) {} }
     }
+    function apagarCopia() { try { localStorage.removeItem(CHAVE_COPIA); } catch (e) {} }
     var CIDADES_RA = ['Caarapó', 'Dourados', 'Fátima do Sul', 'Glória de Dourados', 'Itaporã', 'Rio Brilhante'];
     function cidadeDe(m) {
       var txt = (m.t + ' ' + m.l).toLowerCase(), achou = '';
@@ -231,24 +229,47 @@
       semRede.classList.add('comCopia');
     }
     function mostrarSemRede() { semRede.classList.add('ativo'); abertura.classList.add('saiu'); mostrarCopia(); }
-    if (!navigator.onLine) { mostrarSemRede(); }
+    if (!navigator.onLine || demoSemRede) { mostrarSemRede(); }
     else { app.src = destino; }
-    app.addEventListener('load', function () { setTimeout(function () { abertura.classList.add('saiu'); }, 250); setTimeout(guardarCopia, 4000); });
+    app.addEventListener('load', function () { setTimeout(function () { abertura.classList.add('saiu'); }, 250); });
     window.addEventListener('online', function () { if (semRede.classList.contains('ativo')) location.reload(); });
     // Se a agenda não responder em 25 s, oferece tentar de novo
     setTimeout(function () { if (!abertura.classList.contains('saiu')) mostrarSemRede(); }, 25000);
 
     // Volta a buscar a versão mais nova quando o app fica mais de 3 min em segundo plano (igual ao app Android)
-    var escondidoEm = 0;
+    var escondidoEm = 0, agendaNova = false;
+    function avisarAgenda(dados) {
+      (function enviar(w, n) {
+        try { w.postMessage(dados, '*'); for (var i = 0; i < w.frames.length && n < 4; i++) enviar(w.frames[i], n + 1); } catch (e) {}
+      })(app.contentWindow, 0);
+    }
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { escondidoEm = Date.now(); return; }
-      if (escondidoEm && Date.now() - escondidoEm > 3 * 60 * 1000 && navigator.onLine) { app.src = destino; }
+      var fora = escondidoEm ? Date.now() - escondidoEm : 0;
+      // A agenda nova atualiza os dados sozinha (sem perder o que a pessoa estava escrevendo); depois de 6 horas abre de novo
+      if (fora > 3 * 60 * 1000 && navigator.onLine) { if (agendaNova && fora < 6 * 3600 * 1000) avisarAgenda({ tipo: 'voltou' }); else app.src = destino; }
       escondidoEm = 0;
     });
 
     // Service worker: deixa o app instalável e mostra a tela "sem conexão" quando não há internet
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    }
+
+    // ===== Voz =====
+    // O quadro do Google não libera o microfone para a agenda: esta página ouve e devolve só o texto.
+    var Voz = window.SpeechRecognition || window.webkitSpeechRecognition, ouvindo = null;
+    function ouvirVoz(e) {
+      if (!Voz) return;
+      if (ouvindo) { try { ouvindo.abort(); } catch (x) {} }
+      var r = new Voz(), disse = false;
+      function responde(texto, erro) { if (disse) return; disse = true; if (ouvindo === r) ouvindo = null; try { e.source.postMessage({ tipo: 'voz-texto', texto: texto, erro: erro }, e.origin); } catch (x) {} }
+      r.lang = 'pt-BR'; r.interimResults = false; r.maxAlternatives = 1;
+      r.onresult = function (v) { responde(String(v.results[0][0].transcript || '').slice(0, 400), ''); };
+      r.onerror = function (v) { responde('', /not-allowed|service-not-allowed/.test(v.error) ? 'permissao' : v.error === 'no-speech' ? 'nada' : 'falhou'); };
+      r.onend = function () { responde('', 'nada'); };
+      ouvindo = r;
+      try { r.start(); } catch (x) { responde('', 'falhou'); }
     }
 
     // ===== Dica de instalação =====
@@ -313,10 +334,7 @@
 
     // A agenda (no menu Mais) mostra "Instalar o app" enquanto não estiver instalado
     function avisarInstalar() {
-      var dados = { tipo: 'instalar-estado', pode: !instalado };
-      (function enviar(w, n) {
-        try { w.postMessage(dados, '*'); for (var i = 0; i < w.frames.length && n < 4; i++) enviar(w.frames[i], n + 1); } catch (e) {}
-      })(document.getElementById('app').contentWindow, 0);
+      avisarAgenda({ tipo: 'instalar-estado', pode: !instalado, voz: !!Voz });
     }
     setInterval(avisarInstalar, 3000);
 
@@ -490,6 +508,10 @@
       else if (e.data.tipo === 'em-breve') { emBreve = e.data.ativo === true; if (emBreve) dica.classList.remove('ativo'); }
       else if (e.data.tipo === 'lembrar-esta' && sino.classList.contains('ativo') && typeof e.data.id === 'string' && e.data.id && e.data.id.length <= 200) alternarFav(e.data.id);
       else if (e.data.tipo === 'baixar-arquivo') baixarPeloApp(e);
+      else if (e.data.tipo === 'agenda-nova') agendaNova = true;
+      else if (e.data.tipo === 'copia-agenda') guardarCopia(e.data.lista);
+      else if (e.data.tipo === 'copia-apagar') apagarCopia();
+      else if (e.data.tipo === 'voz-ouvir') ouvirVoz(e);
     });
     // Livretos e documentos: no celular o arquivo nao baixa de dentro da agenda (quadro do Google),
     // entao a agenda manda o arquivo para ca e o download sai desta pagina.
