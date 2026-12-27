@@ -74,6 +74,13 @@
     #painel .acoes button[hidden] { display: none; }
     #painel .nota { font-size: 14px; color: #4A5B6C; margin: 12px 0 0; }
     #painel button:disabled { opacity: .6; }
+    /* a agenda avisa quando está no tema escuro */
+    .escuro #painel .caixa, .escuro #dica { background: #0e2029; color: #e6f0f2; }
+    .escuro #painel h2, .escuro #painel h3, .escuro #dica strong { color: #97dbc4; }
+    .escuro #painel .situacao { background: #17313d; } .escuro #painel .situacao.ok { background: #12382a; } .escuro #painel .situacao.erro { background: #43191a; }
+    .escuro #painel select, .escuro #painel .acoes button, .escuro #dica button { background: #17313d; color: #e6f0f2; border-color: #56727d; }
+    .escuro #painel .acoes button.principal, .escuro #dica button.principal { background: #97dbc4; color: #06202b; border-color: #97dbc4; }
+    .escuro #painel .nota { color: #b5c7cd; }
   </style>
 </head>
 <body>
@@ -110,13 +117,10 @@
       <h2 id="painelTitulo">Lembretes das reuniões</h2>
       <div id="lemSituacao" class="situacao" aria-live="polite"></div>
 
-      <h3>Quais reuniões</h3>
-      <label for="lemCidade" style="display:block;padding:0 0 6px">Reuniões locais (RMA, Piedade, AGO) de:</label>
-      <select id="lemCidade"><option value="">Todas as cidades</option></select>
-      <div id="lemTipos"></div>
+      <p>Os avisos são só das reuniões regionais: <strong>RRP, RRA e RRM</strong>.</p>
 
       <h3>Quando avisar</h3>
-      <label><input type="checkbox" id="lemVespera" checked> Na véspera, às <span id="lemHoraVesp">19:00</span> (resumo do dia seguinte)</label>
+      <label><input type="checkbox" id="lemVespera" checked> <span>Na véspera, às <span id="lemHoraVesp">19:00</span></span></label>
       <label for="lemAntes" style="display:block;padding:6px 0">No dia, antes da reunião:</label>
       <select id="lemAntes">
         <option value="0">Não avisar no dia</option>
@@ -339,10 +343,6 @@
     setInterval(avisarInstalar, 3000);
 
     // ===== Lembretes das reuniões (notificação do próprio celular) =====
-    var TIPOS_LEM = [
-      ['regional', 'Regionais (RRM, RRA, RA/CCR)'], ['nacional', 'Nacionais e Brás'], ['rma', 'RMA (Ministério e Administração)'],
-      ['piedade', 'Obra da Piedade'], ['gt', 'Grupos de Trabalho (GTs)'], ['jovens', 'Mocidade (RMO)'], ['outras', 'Outras (AGO, CAE, voluntários)']
-    ];
     var sino = document.getElementById('sino');
     var painel = document.getElementById('painel');
     var lemSituacao = document.getElementById('lemSituacao');
@@ -353,12 +353,6 @@
     var infoLem = null;
     var cfgLem = { ativo: false, prefs: null, id: '', sinc: 0, chave: '' };
     try { cfgLem = Object.assign(cfgLem, JSON.parse(localStorage.getItem('lembretesCfg') || '{}')); } catch (e) {}
-
-    TIPOS_LEM.forEach(function (t) {
-      var l = document.createElement('label');
-      l.innerHTML = '<input type="checkbox" value="' + t[0] + '" checked> ' + t[1];
-      document.getElementById('lemTipos').appendChild(l);
-    });
 
     function jsonDe(params) {
       return fetch(AGENDA + '?' + params, { cache: 'no-store' }).then(function (r) { return r.json(); });
@@ -378,15 +372,11 @@
       }).catch(function () {});
     }
     function prefsDoPainel() {
-      var tipos = [];
-      document.querySelectorAll('#lemTipos input:checked').forEach(function (c) { tipos.push(c.value); });
-      return { cid: document.getElementById('lemCidade').value, tipos: tipos, vesp: document.getElementById('lemVespera').checked, antes: Number(document.getElementById('lemAntes').value), fav: favLista() };
+      return { cid: '', tipos: [], vesp: document.getElementById('lemVespera').checked, antes: Number(document.getElementById('lemAntes').value), fav: [] };
     }
     function preencherPainel() {
       var p = cfgLem.prefs;
       if (p) {
-        document.getElementById('lemCidade').value = p.cid || '';
-        document.querySelectorAll('#lemTipos input').forEach(function (c) { c.checked = p.tipos.indexOf(c.value) >= 0; });
         document.getElementById('lemVespera').checked = p.vesp !== false;
         document.getElementById('lemAntes').value = String(p.antes);
       }
@@ -399,18 +389,27 @@
       if (permissao === 'denied') {
         situacao('As notificações deste app estão bloqueadas no celular. Abra as Configurações do celular &gt; Notificações (ou Apps) &gt; Agenda RA e permita. Depois volte aqui.', 'erro');
       } else if (ligado) {
-        var nFav = favLista().length;
-        situacao('<strong>Lembretes ligados neste celular.</strong> Você pode mudar as escolhas abaixo.' + (nFav ? ' Reuniões marcadas com estrela: ' + nFav + ' (o aviso delas chega mesmo fora dos tipos marcados).' : ''), 'ok');
+        situacao('<strong>Lembretes ligados neste celular.</strong> Você pode mudar as escolhas abaixo.', 'ok');
       } else {
-        situacao('Escolha as reuniões e quando quer ser avisado. Depois toque em <strong>Ativar lembretes</strong> e permita as notificações.', '');
+        situacao('Escolha quando quer ser avisado. Depois toque em <strong>Ativar lembretes</strong> e permita as notificações.', '');
       }
     }
     function situacao(html, tipo) { lemSituacao.innerHTML = html; lemSituacao.className = 'situacao' + (tipo ? ' ' + tipo : ''); }
     function ocupado(sim) { [btnSalvar, btnTestar, btnDesligar].forEach(function (b) { b.disabled = sim; }); }
 
+    // Quem registra este celular é a agenda, com o login da pessoa: sem login ninguém recebe lembrete
+    var agendaW = null, agendaO = '', entrou = false, esperaSino = {}, nSino = 0;
+    function pedirAgenda(dados) {
+      return new Promise(function (ok, falha) {
+        if (!agendaW || !entrou) { falha(new Error('login')); return; }
+        var n = 's' + (++nSino), t = setTimeout(function () { delete esperaSino[n]; falha(new Error('demorou')); }, 25000);
+        esperaSino[n] = function (r) { clearTimeout(t); delete esperaSino[n]; ok(r); };
+        agendaW.postMessage({ tipo: 'sino-inscrever', id: n, dados: dados }, agendaO);
+      });
+    }
     function inscreverNoServidor(sub, prefs) {
       var dados = JSON.stringify({ endpoint: sub.endpoint, keys: sub.toJSON().keys, prefs: prefs });
-      return jsonDe('formato=push_inscrever&d=' + encodeURIComponent(dados)).then(function (r) {
+      return pedirAgenda(dados).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.motivo) || 'servidor');
         cfgLem = { ativo: true, prefs: prefs, id: r.id, sinc: Date.now(), chave: infoLem.chave };
         guardarCfg();
@@ -432,7 +431,6 @@
 
     btnSalvar.addEventListener('click', function () {
       var prefs = prefsDoPainel();
-      if (!prefs.tipos.length && !prefs.fav.length) { situacao('Marque pelo menos um tipo de reunião.', 'erro'); return; }
       if (!prefs.vesp && !prefs.antes) { situacao('Escolha a véspera ou um horário antes da reunião.', 'erro'); return; }
       ocupado(true);
       situacao('Ativando…', '');
@@ -448,6 +446,7 @@
         situacao('<strong>Pronto! Lembretes ligados neste celular.</strong> Toque em <strong>Enviar um teste</strong> para ver como o aviso chega.', 'ok');
       }).catch(function (err) {
         if (String(err && err.message) === 'permissao') preencherPainel();
+        else if (String(err && err.message) === 'login') situacao('Entre na agenda com o seu login e tente de novo.', 'erro');
         else situacao('Não consegui ativar agora. Verifique a internet e tente de novo.', 'erro');
       }).finally(function () { ocupado(false); });
     });
@@ -464,7 +463,8 @@
         .finally(function () { ocupado(false); });
     });
 
-    btnDesligar.addEventListener('click', function () {
+    btnDesligar.addEventListener('click', desligarLembretes);
+    function desligarLembretes() {
       ocupado(true);
       var id = cfgLem.id;
       obterInscricao(false).then(function (sub) { return sub ? sub.unsubscribe() : null; }).catch(function () {})
@@ -473,7 +473,7 @@
           cfgLem.ativo = false; cfgLem.id = ''; guardarCfg(); preencherPainel();
           situacao('Lembretes desligados neste celular.', '');
         }).finally(function () { ocupado(false); });
-    });
+    }
 
     function abrirPainel() { preencherPainel(); painel.classList.add('ativo'); btnSalvar.focus(); }
     function fecharPainel() { painel.classList.remove('ativo'); sino.focus(); }
@@ -505,13 +505,16 @@
       if (e.data.tipo === 'sino-topo-ok' && !sinoNoTopo) { sinoNoTopo = true; document.body.classList.add('sino-no-topo'); }
       else if (e.data.tipo === 'abrir-lembretes' && sino.classList.contains('ativo')) abrirPainel();
       else if (e.data.tipo === 'abrir-instalar') abrirDica(true);
-      else if (e.data.tipo === 'em-breve') { emBreve = e.data.ativo === true; if (emBreve) dica.classList.remove('ativo'); }
+      else if (e.data.tipo === 'em-breve') { emBreve = e.data.ativo === true; if (emBreve) { dica.classList.remove('ativo'); painel.classList.remove('ativo'); } entrou = !emBreve; if (entrou) lembretesDepoisDoLogin(); }
       else if (e.data.tipo === 'lembrar-esta' && sino.classList.contains('ativo') && typeof e.data.id === 'string' && e.data.id && e.data.id.length <= 200) alternarFav(e.data.id);
       else if (e.data.tipo === 'baixar-arquivo') baixarPeloApp(e);
-      else if (e.data.tipo === 'agenda-nova') agendaNova = true;
+      else if (e.data.tipo === 'agenda-nova') { agendaNova = true; agendaW = e.source; agendaO = e.origin; }
+      else if (e.data.tipo === 'sino-inscrito') { if (esperaSino[e.data.id]) esperaSino[e.data.id](e.data.r); }
+      else if (e.data.tipo === 'sino-sair') { if (cfgLem.ativo) desligarLembretes(); }
       else if (e.data.tipo === 'copia-agenda') guardarCopia(e.data.lista);
       else if (e.data.tipo === 'copia-apagar') apagarCopia();
       else if (e.data.tipo === 'voz-ouvir') ouvirVoz(e);
+      else if (e.data.tipo === 'tema-agenda') document.documentElement.classList.toggle('escuro', e.data.escuro === true);
     });
     // Livretos e documentos: no celular o arquivo nao baixa de dentro da agenda (quadro do Google),
     // entao a agenda manda o arquivo para ca e o download sai desta pagina.
@@ -556,13 +559,17 @@
     function prepararLembretes(info) {
         if (!info || !info.ok || !info.chave) return;
         infoLem = info;
-        var sel = document.getElementById('lemCidade');
-        (info.cidades || []).forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); });
         if (info.horaVespera) document.getElementById('lemHoraVesp').textContent = info.horaVespera;
         sino.classList.add('ativo');
         preencherPainel();
         if (DEMO_LEM) return;
         if (cfgLem.ativo && Notification.permission !== 'granted') { cfgLem.ativo = false; guardarCfg(); preencherPainel(); }
+        lembretesDepoisDoLogin();
+    }
+    var jaCuidou = false;
+    function lembretesDepoisDoLogin() {
+        if (!infoLem || !entrou || !agendaW || jaCuidou || DEMO_LEM) return;
+        jaCuidou = true;
         // Uma vez por dia confirma a inscrição com a agenda (refaz se o celular trocou o endereço)
         if (cfgLem.ativo && Date.now() - (cfgLem.sinc || 0) > 24 * 3600 * 1000) {
           obterInscricao(true).then(function (sub) { return inscreverNoServidor(sub, cfgLem.prefs); }).catch(function () {});

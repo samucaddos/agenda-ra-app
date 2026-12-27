@@ -2,7 +2,7 @@
    Guarda só a "casca" do aplicativo (ícones, tela de abertura e tela sem conexão)
    e mostra os lembretes das reuniões com a notificação do próprio celular.
    A agenda em si vem sempre ao vivo do Google, então as reuniões nunca ficam desatualizadas. */
-const VERSAO = 'agenda-ra-v8';
+const VERSAO = 'agenda-ra-v9';
 const ESTADO = 'lembretes-estado'; // preferências e lembretes já mostrados (não é apagado nas atualizações)
 const AGENDA = 'https://script.google.com/macros/s/AKfycbzfvQeNNnQNIkzHGkSXYrzidkPoAON3SomVIr8iwSEHNIpHBuiR0zGsUUyKGc6k2vo/exec';
 const CASCA = [
@@ -18,7 +18,7 @@ const CASCA = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(CASCA)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(CASCA.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -38,7 +38,7 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     // Página: tenta a rede primeiro (pega a versão nova); sem internet, usa a cópia ou a tela "sem conexão"
     e.respondWith(
-      fetch(req)
+      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) // confere sempre se há versão nova
         .then((r) => { const copia = r.clone(); caches.open(VERSAO).then((c) => c.put('./index.html', copia)); return r; })
         .catch(() => caches.match('./index.html').then((r) => r || caches.match('./offline.html')))
     );
@@ -120,6 +120,6 @@ self.addEventListener('pushsubscriptionchange', (e) => {
     const chave = Uint8Array.from(bin, (c) => c.charCodeAt(0));
     const sub = e.newSubscription || await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave });
     const dados = JSON.stringify({ endpoint: sub.endpoint, keys: sub.toJSON().keys, prefs: cfg.prefs });
-    await fetch(AGENDA + '?formato=push_inscrever&d=' + encodeURIComponent(dados), { cache: 'no-store' });
+    await fetch(AGENDA + '?formato=push_inscrever&s=' + (cfg.id || '') + '&d=' + encodeURIComponent(dados), { cache: 'no-store' });
   })());
 });
