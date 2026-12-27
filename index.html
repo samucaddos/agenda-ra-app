@@ -19,7 +19,8 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: var(--marinho); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
     body { padding-top: env(safe-area-inset-top); }
-    #app { position: fixed; inset: env(safe-area-inset-top) 0 0 0; width: 100%; height: calc(100% - env(safe-area-inset-top)); border: 0; background: #fff; }
+    /* o quadro da agenda nao sabe das bordas do celular: quem desconta o relogio, os botoes de baixo e o recorte da camera e esta pagina */
+    #app { position: fixed; top: env(safe-area-inset-top, 0px); left: env(safe-area-inset-left, 0px); width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border: 0; background: #fff; }
     #abertura { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--marinho); color: #fff; text-align: center; padding: 24px; transition: opacity .3s; z-index: 2; }
     #abertura img { width: min(260px, 70vw); border-radius: 12px; }
     #abertura p { margin: 0; font-size: 18px; }
