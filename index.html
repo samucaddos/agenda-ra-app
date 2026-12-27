@@ -74,6 +74,13 @@
     #painel .acoes button[hidden] { display: none; }
     #painel .nota { font-size: 14px; color: #4A5B6C; margin: 12px 0 0; }
     #painel button:disabled { opacity: .6; }
+    #passar { display: none; position: fixed; inset: 0; z-index: 6; background: rgba(0,0,0,.6); align-items: center; justify-content: center; padding: 16px; }
+    #passar.ativo { display: flex; }
+    #passar .caixa { width: 100%; max-width: 380px; }
+    #passar img { display: block; margin: 0 auto; max-width: 100%; max-height: 68vh; border-radius: 14px; }
+    #passar .acoes { display: flex; gap: 10px; margin-top: 14px; }
+    #passar button { font: inherit; font-size: 17px; flex: 1; min-height: 48px; border-radius: 12px; border: 1px solid #C9D4E1; background: #fff; color: #0e2029; }
+    #passar button.principal { background: #8ccbb3; border-color: #8ccbb3; color: #06222c; font-weight: 700; }
     /* a agenda avisa quando está no tema escuro */
     .escuro #painel .caixa, .escuro #dica { background: #0e2029; color: #e6f0f2; }
     .escuro #painel h2, .escuro #painel h3, .escuro #dica strong { color: #97dbc4; }
@@ -107,6 +114,16 @@
     <div class="acoes">
       <button type="button" id="dicaFechar">Agora não</button>
       <button type="button" id="dicaInstalar" class="principal" hidden>Instalar</button>
+    </div>
+  </div>
+
+  <div id="passar" role="dialog" aria-modal="true" aria-label="Enviar a imagem da reunião">
+    <div class="caixa">
+      <img id="passarImg" alt="Imagem da reunião">
+      <div class="acoes">
+        <button type="button" id="passarFechar">Agora não</button>
+        <button type="button" id="passarEnviar" class="principal">Enviar a imagem</button>
+      </div>
     </div>
   </div>
 
@@ -276,6 +293,38 @@
       try { r.start(); } catch (x) { responde('', 'falhou'); }
     }
 
+    // ===== Reunião em imagem =====
+    // O quadro do Google não deixa a agenda abrir o compartilhar do celular: a imagem vem para cá e quem escolhe para onde vai é a pessoa.
+    var podeFoto = false;
+    try { podeFoto = !!(navigator.canShare && navigator.canShare({ files: [new File([new Uint8Array(1)], 'a.png', { type: 'image/png' })] })); } catch (e) {}
+    var passar = document.getElementById('passar'), passarImg = document.getElementById('passarImg'), passando = null;
+    function fecharPassar(r) { if (!passando) return; var p = passando; passando = null; passar.classList.remove('ativo'); passarImg.removeAttribute('src'); URL.revokeObjectURL(p.url); if (r) p.responde(r); }
+    function compartilharImagem(e) {
+      var d = e.data;
+      function responde(r) { try { e.source.postMessage({ tipo: 'compartilhou', id: d.id, r: r }, e.origin); } catch (x) {} }
+      if (typeof d.base64 !== 'string' || d.base64.length > 8000000 || !podeFoto) { responde('falhou'); return; }
+      var f;
+      try {
+        var bin = atob(d.base64), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        f = new File([bytes], String(d.nome || 'reuniao.png').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80), { type: 'image/png' });
+      } catch (x) { responde('falhou'); return; }
+      navigator.share({ files: [f] }).then(function () { responde('ok'); }).catch(function (err) {
+        var n = err && err.name;
+        if (n === 'AbortError') responde('cancelou');
+        else if (n === 'NotAllowedError') { // o aparelho quer o toque nesta página: mostra um botão aqui
+          fecharPassar('cancelou');
+          passando = { arquivo: f, url: URL.createObjectURL(f), responde: responde };
+          passarImg.src = passando.url; passar.classList.add('ativo'); document.getElementById('passarEnviar').focus();
+        } else responde('falhou');
+      });
+    }
+    document.getElementById('passarEnviar').addEventListener('click', function () {
+      if (!passando) return;
+      navigator.share({ files: [passando.arquivo] }).then(function () { fecharPassar('ok'); }).catch(function (err) { fecharPassar(err && err.name === 'AbortError' ? 'cancelou' : 'falhou'); });
+    });
+    document.getElementById('passarFechar').addEventListener('click', function () { fecharPassar('cancelou'); });
+
     // ===== Dica de instalação =====
     var dica = document.getElementById('dica');
     var dicaTexto = document.getElementById('dicaTexto');
@@ -338,7 +387,7 @@
 
     // A agenda (no menu Mais) mostra "Instalar o app" enquanto não estiver instalado
     function avisarInstalar() {
-      avisarAgenda({ tipo: 'instalar-estado', pode: !instalado, voz: !!Voz });
+      avisarAgenda({ tipo: 'instalar-estado', pode: !instalado, voz: !!Voz, foto: podeFoto });
     }
     setInterval(avisarInstalar, 3000);
 
@@ -514,6 +563,7 @@
       else if (e.data.tipo === 'copia-agenda') guardarCopia(e.data.lista);
       else if (e.data.tipo === 'copia-apagar') apagarCopia();
       else if (e.data.tipo === 'voz-ouvir') ouvirVoz(e);
+      else if (e.data.tipo === 'compartilhar-imagem') compartilharImagem(e);
       else if (e.data.tipo === 'tema-agenda') document.documentElement.classList.toggle('escuro', e.data.escuro === true);
     });
     // Livretos e documentos: no celular o arquivo nao baixa de dentro da agenda (quadro do Google),
