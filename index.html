@@ -169,6 +169,8 @@
     var demoSemRede = qs.get('demo_sem_rede') === '1';
     qs.delete('demo_sem_rede');
     qs.delete('demo_lembretes');
+    // Lista de presença (link e QR Code do telão): abre só o formulário, sem sino, sem convite para instalar e sem recarregar sozinha
+    var soPresenca = /^(1|true)$/.test(qs.get('presenca') || '');
     qs.set('pwa', '1');
     var destino = AGENDA + '?' + qs.toString();
 
@@ -269,7 +271,7 @@
       if (document.hidden) { escondidoEm = Date.now(); return; }
       var fora = escondidoEm ? Date.now() - escondidoEm : 0;
       // A agenda nova atualiza os dados sozinha (sem perder o que a pessoa estava escrevendo); depois de 6 horas abre de novo
-      if (fora > 3 * 60 * 1000 && navigator.onLine) { if (agendaNova && fora < 6 * 3600 * 1000) avisarAgenda({ tipo: 'voltou' }); else app.src = destino; }
+      if (!soPresenca && fora > 3 * 60 * 1000 && navigator.onLine) { if (agendaNova && fora < 6 * 3600 * 1000) avisarAgenda({ tipo: 'voltou' }); else app.src = destino; }
       escondidoEm = 0;
     });
 
@@ -357,7 +359,7 @@
     }
     var emBreve = false;
     function abrirDica(forcar) {
-      if (emBreve) return;
+      if (emBreve || soPresenca) return;
       if (!forcar && (instalado || dispensou)) return;
       var t = textoInstalar();
       dicaTexto.innerHTML = t.html;
@@ -539,7 +541,7 @@
       prepararLembretes({ ok: true, chave: 'demo', horaVespera: '19:00', cidades: ['Caarapó', 'Dourados', 'Fátima do Sul', 'Glória de Dourados', 'Itaporã', 'Rio Brilhante'] });
       btnSalvar.addEventListener('click', function (e) { e.stopImmediatePropagation(); situacao('Demonstração: nada foi ativado.', ''); }, true);
       abrirPainel();
-    } else if (suportaPush && (instalado || !ehIphone) && navigator.onLine) {
+    } else if (!soPresenca && suportaPush && (instalado || !ehIphone) && navigator.onLine) {
       jsonDe('formato=push_info').then(prepararLembretes).catch(function () {});
     }
     // Sino no topo: a agenda mostra o botão no próprio cabeçalho quando recebe este aviso; se a agenda for antiga, fica o sino flutuante
